@@ -8,6 +8,14 @@ const root = join(__dirname, '..')
 
 const iconSvg = readFileSync(join(root, 'public/icon.svg'))
 
+// Guard (2026-12-04, icon "56 F2" defect): the icon must not contain a <text>
+// element. On machines without a Japanese font, librsvg/sharp renders a
+// <text> glyph as its codepoint label (e.g. "56 F2") instead of the kanji.
+// The 「囲」 in public/icon.svg is a vector path for this reason — keep it that way.
+if (/<text[\s>]/.test(iconSvg.toString('utf8'))) {
+  throw new Error('public/icon.svg contains a <text> element. Convert the glyph to a vector path before generating assets (see the comment in icon.svg).')
+}
+
 // ── App Icon PNG sizes ──────────────────────────────────────────────
 const iconTargets = [
   { path: 'public/icon-192.png', size: 192 },
