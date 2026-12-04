@@ -11,5 +11,8 @@
   <line x1="314" y1="80" x2="314" y2="432" stroke="#A0845C" stroke-width="3"/>
   <!-- Piece shape (pentagon) at center -->
   <polygon points="256,120 340,160 340,300 256,340 172,300 172,160" fill="#F5E9C8" stroke="#A0845C" stroke-width="4"/>
-  <text x="256" y="264" font-family="serif" font-size="100" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#1a1a1a">囲</text>
+  <!-- 「囲」 as a vector path (glyph outline from Noto Serif CJK JP Bold, SIL OFL 1.1).
+       Do NOT revert to a <text> element: build machines without a Japanese font
+       render the codepoint label "56 F2" instead of the glyph (shipped-icon defect, 2026-11-14). -->
+  <path transform="translate(206,301.25) scale(0.1,-0.1)" fill="#1a1a1a" d="M551 509V332H444C447 356 449 380 449 405V509ZM347 708V537H228L236 509H347V405C347 380 346 356 344 332H211L219 304H341C330 214 299 134 227 68L237 58C363 117 419 203 439 304H551V59H570C609 59 653 80 653 91V304H778C786 304 793 306 797 311V21H200V745H797V327C766 359 720 399 720 399L673 332H653V509H763C777 509 787 514 789 525C760 556 709 601 709 601L665 537H653V668C680 671 688 681 690 695L551 709V537H449V668C472 672 480 681 482 695ZM86 773V-90H105C154 -90 200 -61 200 -46V-8H797V-83H815C857 -83 911 -55 912 -46V726C932 730 946 738 953 747L842 835L787 773H209L86 824Z"/>
 </svg>
