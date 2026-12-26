@@ -1,187 +1,94 @@
 #!/usr/bin/env node
 // 囲いデータ（app/lib/castles.ts）の整合チェック。
 //
-// 使い方: npm run verify:castles [-- --strict]
-//   既定では「エラー」（A/B）があれば exit 1、ガイドと完成盤面の差分（C）は警告として表示する。
-//   --strict を付けると C の差分も exit 1 の対象になる。
+// 使い方: npm run verify:castles
+//   問題が 1 件でもあれば exit 1。
 //
-// チェック内容:
-//   A. ガイド手順の各手について、移動元（from）のマスに駒が実在すること（空マス指定の検出）
-//   B. 完成盤面の妥当性: 同じマスへの駒の重なり、駒種ごとの枚数上限（金・銀などは各2枚まで）
-//   C. ガイド手順を初期配置から最後まで適用した到達盤面と、完成盤面（pieces）のマス単位の一致
+// チェック内容（全囲い）:
+//   A. 誘導モードの各手が、アプリ自身の駒の動き（app/lib/shogiMoves.ts の getValidMoves）で合法なこと
+//      - 移動元に自分の駒がある / 移動先が空いている / その駒の動きで届く
+//   B. 指し手の表記（例: ▲5八金左）が、実際に動く駒・移動先と一致していること
+//      - 同じ駒種が同じマスへ行ける場合の「右/左」の付け方も確認する
+//   C. 各手の表示盤面（boardPosition）が、前の手までを適用した盤面と一致していること
+//   D. 手順を最後まで適用した盤面が完成図（pieces）と一致し、玉が手順の中で動いていること
+//   E. 誘導モードとテストモードの初期配置が同じで、駒の数が完成図と同じこと
 //
-// 実装メモ: castles.ts のデータリテラルを正規表現で読み取る簡易パーサ。
-// データの書き方（const 配列 + SIMPLE_CASTLE_PIECES テンプレート）を変えたら、このスクリプトも合わせること。
-import { readFileSync } from 'node:fs'
+// .ts を直接読み込むため、型ストリップ付きで自分自身を再実行する
+// （Node 22.6 以降。Node 23.6 以降は既定で有効だがフラグを渡しても害はない）。
+import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
 
-const strict = process.argv.includes('--strict')
-const here = dirname(fileURLToPath(import.meta.url))
-const src = readFileSync(join(here, '..', 'app', 'lib', 'castles.ts'), 'utf8')
-
-function parsePieces(block) {
-  const out = []
-  const re = /\{\s*kanji:\s*'([^']+)',\s*col:\s*(\d+),\s*row:\s*(\d+),\s*isGote:\s*(true|false)\s*\}/g
-  let m
-  while ((m = re.exec(block)) !== null) {
-    out.push({ kanji: m[1], col: Number(m[2]), row: Number(m[3]), isGote: m[4] === 'true' })
-  }
-  return out
+if (!process.env.__VERIFY_CASTLES_STRIPPED) {
+  const r = spawnSync(
+    process.execPath,
+    ['--experimental-strip-types', '--no-warnings', fileURLToPath(import.meta.url), ...process.argv.slice(2)],
+    { stdio: 'inherit', env: { ...process.env, __VERIFY_CASTLES_STRIPPED: '1' } }
+  )
+  process.exit(r.status ?? 1)
 }
 
-function constBlock(name) {
-  const re = new RegExp(`const ${name}[^=]*=\\s*\\[([\\s\\S]*?)\\n\\]`)
-  const m = src.match(re)
-  if (!m) throw new Error(`const ${name} が見つかりません`)
-  return m[1]
+const { CASTLES } = await import('../app/lib/castles.ts')
+const { getValidMoves } = await import('../app/lib/shogiMoves.ts')
+
+const KANJI_ROW = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 }
+const sq = (s) => `${s.col}${'〇一二三四五六七八九'[s.row]}`
+const at = (board, col, row) => board.find((p) => p.col === col && p.row === row)
+const key = (b) => b.map((p) => `${p.isGote ? 'g' : 's'}${p.kanji}${p.col}${p.row}`).sort().join(',')
+
+let problems = 0
+const ng = (msg) => {
+  console.log(`  [NG] ${msg}`)
+  problems++
 }
 
-const gote = [
-  ...parsePieces(constBlock('GOTE_STANDARD')),
-  ...Array.from({ length: 9 }, (_, i) => ({ kanji: '歩', col: 9 - i, row: 3, isGote: true })),
-]
-const sente = parsePieces(constBlock('SENTE_STANDARD'))
-const INITIAL = [...gote, ...sente]
+for (const castle of CASTLES) {
+  console.log(`== ${castle.id}（${castle.name}） ${castle.guideSteps.length} 手順`)
+  let board = castle.guidePieces
+  let kingMoved = false
 
-// SIMPLE_CASTLE_PIECES の実物を読み取って評価する。
-// 固定リテラルの駒、kingCol/goldCol/silverCol/rookCol の代入、
-// 歩の列挙（[9, 5, 4, 2, 1] など）と silverCol 除外フィルタの有無を、ソースの現物から拾う。
-function simplePieces(kingCol, goldCol, silverCol, rookCol) {
-  const start = src.indexOf('const SIMPLE_CASTLE_PIECES')
-  const end = src.indexOf('\n]', start)
-  const block = src.slice(start, end)
-  const subs = { kingCol, goldCol, silverCol, rookCol }
-  const out = [...gote]
-  // パラメータ代入つき・固定リテラルの駒
-  const re = /\{\s*kanji:\s*'([^']+)',\s*col:\s*(\d+|[a-zA-Z]+),\s*row:\s*(\d+),\s*isGote:\s*false\s*\}/g
-  let m
-  while ((m = re.exec(block)) !== null) {
-    const col = /^\d+$/.test(m[2]) ? Number(m[2]) : subs[m[2]]
-    out.push({ kanji: m[1], col, row: Number(m[3]), isGote: false })
-  }
-  // 歩の列挙（配列リテラル + map）。silverCol 除外フィルタがソースにあれば適用する
-  const listMatch = block.match(/\[([0-9,\s]+)\][\s\S]*?\.map\(\(col\)/)
-  if (listMatch) {
-    let cols = listMatch[1].split(',').map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n))
-    if (/\.filter\(\(col\) => col !== silverCol\)/.test(block)) {
-      cols = cols.filter((c) => c !== silverCol)
+  castle.guideSteps.forEach((step, i) => {
+    const tag = `#${i + 1} ${step.move}`
+    if (step.boardPosition && key(step.boardPosition) !== key(board)) ng(`${tag}: 表示盤面が前の手までの結果と一致しません`)
+    if (!step.from || !step.to) {
+      if (i !== castle.guideSteps.length - 1) ng(`${tag}: 最後以外に移動のない手順があります`)
+      return
     }
-    for (const col of cols) out.push({ kanji: '歩', col, row: 7, isGote: false })
-  }
-  return out
-}
-
-function resolvePieces(expr) {
-  const simple = expr.match(/SIMPLE_CASTLE_PIECES\(([^)]*)\)/)
-  if (simple) {
-    const args = simple[1].split(',').map((s) => Number(s.trim()))
-    return simplePieces(...args)
-  }
-  const name = expr.trim()
-  return [...gote, ...parsePieces(constBlock(name))]
-}
-
-function parseSpecs(name) {
-  const block = constBlock(name)
-  const specs = []
-  const re = /move:\s*'([^']+)'[\s\S]*?from:\s*(\{[^}]*\}|null)[\s\S]*?to:\s*(\{[^}]*\}|null)/g
-  let m
-  while ((m = re.exec(block)) !== null) {
-    const pos = (s) => {
-      if (s === 'null') return null
-      return {
-        col: Number(s.match(/col:\s*(\d+)/)[1]),
-        row: Number(s.match(/row:\s*(\d+)/)[1]),
-      }
+    const piece = at(board, step.from.col, step.from.row)
+    if (!piece || piece.isGote) {
+      ng(`${tag}: 移動元 ${sq(step.from)} に自分の駒がありません`)
+      return
     }
-    specs.push({ move: m[1], from: pos(m[2]), to: pos(m[3]) })
-  }
-  return specs
+    const legal = getValidMoves(piece, board).some((mv) => mv.col === step.to.col && mv.row === step.to.row)
+    if (!legal) ng(`${tag}: ${sq(step.from)} の${piece.kanji}は ${sq(step.to)} へ動けません`)
+    if (at(board, step.to.col, step.to.row)) ng(`${tag}: 移動先 ${sq(step.to)} に駒があります`)
+
+    const parsed = step.move.match(/^▲([1-9])([一二三四五六七八九])(歩|香|桂|銀|金|角|飛|玉)(右|左)?$/)
+    if (!parsed) {
+      ng(`${tag}: 指し手の表記を読み取れません`)
+    } else {
+      const [, col, row, kanji, side] = parsed
+      if (Number(col) !== step.to.col || KANJI_ROW[row] !== step.to.row) ng(`${tag}: 表記の移動先と to ${sq(step.to)} が違います`)
+      if (kanji !== piece.kanji) ng(`${tag}: 表記の駒（${kanji}）と動く駒（${piece.kanji}）が違います`)
+      const rivals = board.filter(
+        (p) => !p.isGote && p !== piece && p.kanji === piece.kanji &&
+          getValidMoves(p, board).some((mv) => mv.col === step.to.col && mv.row === step.to.row)
+      )
+      // 先手から見て「右」は筋の数字が小さい側
+      const want = rivals.length === 0 ? undefined : rivals.every((r) => piece.col < r.col) ? '右' : '左'
+      if (side !== want) ng(`${tag}: 右/左の表記は「${want ?? 'なし'}」が正しい`)
+    }
+    if (piece.kanji === '玉') kingMoved = true
+    board = [
+      ...board.filter((p) => p !== piece && !(p.col === step.to.col && p.row === step.to.row)),
+      { ...piece, col: step.to.col, row: step.to.row },
+    ]
+  })
+
+  if (!kingMoved) ng('手順の中で玉が一度も動きません')
+  if (key(board) !== key(castle.pieces)) ng('手順を最後まで適用した盤面が完成図と一致しません')
+  if (castle.testPieces.length !== castle.pieces.length) ng('テストの初期配置と完成図で駒の数が違います')
+  if (key(castle.guidePieces) !== key(castle.testPieces)) ng('誘導モードとテストモードの初期配置が違います')
 }
 
-// CASTLES 配列から id / pieces / 手順スペック名 の対応を取り出す
-const castlesSection = src.slice(src.indexOf('export const CASTLES'))
-const entries = []
-{
-  const re = /id:\s*'([^']+)'[\s\S]*?pieces:\s*(SIMPLE_CASTLE_PIECES\([^)]*\)|[A-Z_]+)[\s\S]*?buildGuideSteps\(INITIAL_PIECES,\s*([A-Z_]+)\)/g
-  let m
-  while ((m = re.exec(castlesSection)) !== null) {
-    entries.push({ id: m[1], piecesExpr: m[2], specsName: m[3] })
-  }
-}
-if (entries.length === 0) throw new Error('CASTLES の対応表を取り出せませんでした')
-
-function movePiece(pieces, from, to) {
-  const idx = pieces.findIndex((p) => p.col === from.col && p.row === from.row)
-  if (idx === -1) return null
-  const moving = pieces[idx]
-  return [
-    ...pieces.filter((p, i) => i !== idx && !(p.col === to.col && p.row === to.row)),
-    { ...moving, col: to.col, row: to.row },
-  ]
-}
-
-const LIMITS = { '歩': 9, '香': 2, '桂': 2, '銀': 2, '金': 2, '角': 1, '飛': 1, '玉': 1 }
-let errors = 0
-let warnings = 0
-
-for (const { id, piecesExpr, specsName } of entries) {
-  const specs = parseSpecs(specsName)
-  const picture = resolvePieces(piecesExpr)
-  console.log(`\n== ${id} ==`)
-
-  // A: 手順の移動元に駒が実在するか
-  let board = INITIAL
-  for (const s of specs) {
-    if (s.from && s.to) {
-      const next = movePiece(board, s.from, s.to)
-      if (next === null) {
-        console.log(`  [A:エラー] ${s.move}: 移動元 (${s.from.col},${s.from.row}) に駒がありません`)
-        errors++
-      } else {
-        board = next
-      }
-    }
-  }
-
-  // B: 完成盤面の妥当性
-  for (const isGote of [false, true]) {
-    const side = picture.filter((p) => p.isGote === isGote)
-    const seen = new Map()
-    for (const p of side) {
-      const key = `${p.col},${p.row}`
-      if (seen.has(key)) {
-        console.log(`  [B:エラー] 完成盤面で (${key}) に ${seen.get(key)} と ${p.kanji} が重なっています`)
-        errors++
-      }
-      seen.set(key, p.kanji)
-    }
-    const counts = {}
-    for (const p of side) counts[p.kanji] = (counts[p.kanji] ?? 0) + 1
-    for (const [kanji, limit] of Object.entries(LIMITS)) {
-      if ((counts[kanji] ?? 0) > limit) {
-        console.log(`  [B:エラー] 完成盤面の ${kanji} が ${counts[kanji]} 枚あります（上限 ${limit}）`)
-        errors++
-      }
-    }
-  }
-
-  // C: 到達盤面 vs 完成盤面（先手の駒のみ、完成盤面に描かれたマスで比較）
-  const at = new Map()
-  for (const p of board) if (!p.isGote) at.set(`${p.col},${p.row}`, p.kanji)
-  let diffs = 0
-  for (const p of picture) {
-    if (p.isGote) continue
-    const got = at.get(`${p.col},${p.row}`)
-    if (got !== p.kanji) {
-      console.log(`  [C:警告] 完成盤面 ${p.kanji}@(${p.col},${p.row}) vs 手順到達 ${got ?? '空'}`)
-      diffs++
-      warnings++
-    }
-  }
-  if (diffs === 0) console.log('  [C] 完成盤面の全マスが手順到達と一致')
-}
-
-console.log(`\n結果: エラー ${errors} 件 / 警告 ${warnings} 件（対象 ${entries.length} 囲い）`)
-if (errors > 0 || (strict && warnings > 0)) process.exit(1)
+console.log(`\n結果: 問題 ${problems} 件（対象 ${CASTLES.length} 囲い）`)
+process.exit(problems > 0 ? 1 : 0)
