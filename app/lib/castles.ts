@@ -502,18 +502,6 @@ export const CASTLES: Castle[] = [
     guideStep: [6, 10],
     guideProgress: 60,
     testPieces: INITIAL_PIECES,
-    testScore: 85,
-    testMessage: 'あと少しで完成！',
-    testGoodPoints: [
-      '玉の囲いを完成に近い',
-      '金銀の配置が良い',
-      '左辺の受けが整っている',
-    ],
-    testFixPoints: [
-      '右銀を六にあがろう',
-      '飛車の位置が課題',
-      '桂馬の活用を考えよう',
-    ],
   },
   {
     id: 'takamino',
@@ -538,10 +526,6 @@ export const CASTLES: Castle[] = [
     guideStep: [5, 8],
     guideProgress: 62,
     testPieces: INITIAL_PIECES,
-    testScore: 80,
-    testMessage: 'もう少し！',
-    testGoodPoints: ['玉の位置が正しい', '金の配置が良い'],
-    testFixPoints: ['銀をもう一段上げよう'],
   },
   {
     id: 'ginkan',
@@ -566,10 +550,6 @@ export const CASTLES: Castle[] = [
     guideStep: [4, 8],
     guideProgress: 50,
     testPieces: INITIAL_PIECES,
-    testScore: 75,
-    testMessage: 'あともう一息！',
-    testGoodPoints: ['銀の位置が合っている'],
-    testFixPoints: ['玉をもう少し右に', '金の配置を調整'],
   },
   {
     id: 'yagura',
@@ -594,10 +574,6 @@ export const CASTLES: Castle[] = [
     guideStep: [7, 12],
     guideProgress: 58,
     testPieces: INITIAL_PIECES,
-    testScore: 70,
-    testMessage: 'もう少し頑張ろう！',
-    testGoodPoints: ['銀の配置が正しい'],
-    testFixPoints: ['玉をさらに移動', '金を上に上げよう', '角の使い方を工夫'],
   },
   {
     id: 'fune',
@@ -622,10 +598,6 @@ export const CASTLES: Castle[] = [
     guideStep: [3, 7],
     guideProgress: 43,
     testPieces: INITIAL_PIECES,
-    testScore: 78,
-    testMessage: 'いい感じ！',
-    testGoodPoints: ['玉の位置が正しい'],
-    testFixPoints: ['金をもう少し上に'],
   },
   {
     id: 'ibisha-anaguma',
@@ -650,10 +622,6 @@ export const CASTLES: Castle[] = [
     guideStep: [8, 14],
     guideProgress: 57,
     testPieces: INITIAL_PIECES,
-    testScore: 72,
-    testMessage: 'あともう少し！',
-    testGoodPoints: ['金銀の形が良い'],
-    testFixPoints: ['玉をもっと端に', '上部補強が必要'],
   },
   {
     id: 'furibisha-anaguma',
@@ -678,10 +646,6 @@ export const CASTLES: Castle[] = [
     guideStep: [6, 12],
     guideProgress: 50,
     testPieces: INITIAL_PIECES,
-    testScore: 68,
-    testMessage: 'もう少し頑張ろう！',
-    testGoodPoints: ['飛車の位置が良い'],
-    testFixPoints: ['玉をもっと端に移動', '銀金の配置を整えよう'],
   },
 ]
 

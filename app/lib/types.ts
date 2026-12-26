@@ -42,8 +42,4 @@ export type Castle = {
   guideStep: [number, number]
   guideProgress: number
   testPieces: PiecePosition[]
-  testScore: number
-  testMessage: string
-  testGoodPoints: string[]
-  testFixPoints: string[]
 }
