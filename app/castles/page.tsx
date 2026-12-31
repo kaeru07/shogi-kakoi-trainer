@@ -16,11 +16,6 @@ export default function CastlesPage() {
           </Link>
           <h1 className="text-lg font-bold text-gray-900">囲い一覧</h1>
         </div>
-        <button className="text-gray-600">
-          <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
-            <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
-          </svg>
-        </button>
       </header>
 
       {/* Castle list */}

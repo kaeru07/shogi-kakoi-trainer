@@ -24,7 +24,7 @@ const TYPE_COLOR: Record<string, string> = {
 
 const TYPE_LABEL: Record<string, string> = {
   ibisha: '居飛車向き',
-  furibisha: '居飛車向き',
+  furibisha: '振り飛車向き',
   both: '汎用',
 }
 

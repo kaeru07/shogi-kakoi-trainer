@@ -36,14 +36,5 @@ export type Castle = {
   pieces: PiecePosition[]
   guidePieces: PiecePosition[]
   guideSteps: GuideStep[]
-  // legacy fields kept for compatibility
-  guideHighlight?: BoardHighlight
-  guideNextMove: string
-  guideStep: [number, number]
-  guideProgress: number
   testPieces: PiecePosition[]
-  testScore: number
-  testMessage: string
-  testGoodPoints: string[]
-  testFixPoints: string[]
 }

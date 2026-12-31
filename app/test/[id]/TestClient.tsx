@@ -5,15 +5,8 @@ import Link from 'next/link'
 import ShogiBoard from '../../components/ShogiBoard'
 import BottomNav from '../../components/BottomNav'
 import { getValidMoves } from '../../lib/shogiMoves'
+import { critiqueTest } from '../../lib/critique'
 import type { Castle, PiecePosition, BoardHighlight } from '../../lib/types'
-
-function calcScore(current: PiecePosition[], target: PiecePosition[]): number {
-  if (target.length === 0) return 0
-  const matched = target.filter(t =>
-    current.some(p => p.col === t.col && p.row === t.row && p.kanji === t.kanji && p.isGote === t.isGote)
-  ).length
-  return Math.round((matched / target.length) * 100)
-}
 
 type Props = { castle: Castle }
 
@@ -23,7 +16,8 @@ export default function TestClient({ castle }: Props) {
   const [scored, setScored] = useState(false)
   const [showHint, setShowHint] = useState(false)
 
-  const dynamicScore = scored ? calcScore(pieces, castle.pieces) : 0
+  const critique = useMemo(() => (scored ? critiqueTest(castle, pieces) : null), [scored, castle, pieces])
+  const dynamicScore = critique?.score ?? 0
 
   const validMoves = useMemo<BoardHighlight[]>(() => {
     if (!selectedCell) return []
@@ -36,7 +30,8 @@ export default function TestClient({ castle }: Props) {
     if (scored) return
 
     if (!selectedCell) {
-      const piece = pieces.find(p => p.col === col && p.row === row)
+      // 動かせるのは自分（先手）の駒だけ
+      const piece = pieces.find(p => p.col === col && p.row === row && !p.isGote)
       if (piece) setSelectedCell({ col, row })
       return
     }
@@ -109,7 +104,7 @@ export default function TestClient({ castle }: Props) {
           />
         </div>
 
-        {scored && (
+        {scored && critique && (
           <>
             <div className="bg-white rounded-xl p-4 shadow-sm">
               <div className="flex items-center justify-between mb-1">
@@ -123,30 +118,32 @@ export default function TestClient({ castle }: Props) {
                 />
               </div>
               <p className="text-sm font-bold text-[#2E7D32] text-center">
-                {dynamicScore === 100 ? '完璧！囲い完成です！' : castle.testMessage}
+                {critique.message}
               </p>
             </div>
 
-            <div className="bg-white rounded-xl p-4 shadow-sm">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-green-600 font-bold">✓</span>
-                <span className="font-bold text-sm text-gray-800">良い点</span>
+            {critique.goodPoints.length > 0 && (
+              <div className="bg-white rounded-xl p-4 shadow-sm">
+                <div className="flex items-center gap-2 mb-2">
+                  <span className="text-green-600 font-bold">✓</span>
+                  <span className="font-bold text-sm text-gray-800">良い点</span>
+                </div>
+                <ul className="space-y-1">
+                  {critique.goodPoints.map((p, i) => (
+                    <li key={i} className="text-sm text-gray-700">・{p}</li>
+                  ))}
+                </ul>
               </div>
-              <ul className="space-y-1">
-                {castle.testGoodPoints.map((p, i) => (
-                  <li key={i} className="text-sm text-gray-700">・{p}</li>
-                ))}
-              </ul>
-            </div>
+            )}
 
-            {dynamicScore < 100 && (
+            {critique.fixPoints.length > 0 && (
               <div className="bg-white rounded-xl p-4 shadow-sm">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-red-500 font-bold">✕</span>
                   <span className="font-bold text-sm text-gray-800">修正点</span>
                 </div>
                 <ul className="space-y-1">
-                  {castle.testFixPoints.map((p, i) => (
+                  {critique.fixPoints.map((p, i) => (
                     <li key={i} className="text-sm text-gray-700">・{p}</li>
                   ))}
                 </ul>
